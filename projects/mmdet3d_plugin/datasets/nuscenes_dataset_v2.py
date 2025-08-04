@@ -74,18 +74,21 @@ class CustomNuScenesDatasetV2(NuScenesDataset):
         Returns:
             dict: Training data dict of the corresponding index.
         """
-        data_queue = OrderedDict()
         input_dict = self.get_data_info(index)
         if input_dict is None:
             return None 
+        
         cur_scene_token = input_dict['scene_token']
         # cur_frame_idx = input_dict['frame_idx']
         ann_info = copy.deepcopy(input_dict['ann_info'])
+        
         self.pre_pipeline(input_dict)
         example = self.pipeline(input_dict)
+        
         if self.filter_empty_gt and \
                 (example is None or ~(example['gt_labels_3d']._data != -1).any()):
             return None
+        data_queue = OrderedDict()
         data_queue[0] = example
         aug_param = copy.deepcopy(example['aug_param']) if 'aug_param' in example else {}
         
@@ -110,7 +113,6 @@ class CustomNuScenesDatasetV2(NuScenesDataset):
         """
         convert sample queue into one single sample.
         """
-        imgs_list = [each['img'].data for each in queue.values()]
         lidar2ego = np.eye(4, dtype=np.float32)
         lidar2ego[:3, :3] = Quaternion(queue[0]['lidar2ego_rotation']).rotation_matrix
         lidar2ego[:3, 3] = queue[0]['lidar2ego_translation']
@@ -135,10 +137,13 @@ class CustomNuScenesDatasetV2(NuScenesDataset):
                 metas_map[i]['lidaradj2lidarcurr'] = lidaradj2lidarcurr
                 for i_cam in range(len(metas_map[i]['lidar2img'])):
                     metas_map[i]['lidar2img'][i_cam] = metas_map[i]['lidar2img'][i_cam] @ np.linalg.inv(lidaradj2lidarcurr)
+        
+        imgs_list = [each['img'].data for each in queue.values()]
         queue[0]['img'] = DC(torch.stack(imgs_list),
                               cpu_only=False, stack=True)
         queue[0]['img_metas'] = DC(metas_map, cpu_only=True)
         queue = queue[0]
+        raise ValueError(queue.keys(), queue['img_metas'].data.keys(), queue['img'].data.shape)
         return queue
 
     def prepare_input_dict(self, info):
@@ -163,6 +168,7 @@ class CustomNuScenesDatasetV2(NuScenesDataset):
             lidar2img_rts = []
             lidar2cam_rts = []
             cam_intrinsics = []
+            
             for cam_type, cam_info in info['cams'].items():
                 image_paths.append(cam_info['data_path'])
                 # obtain lidar to image transformation matrix
@@ -200,6 +206,7 @@ class CustomNuScenesDatasetV2(NuScenesDataset):
     def get_data_info(self, index):
         info = self.data_infos[index]
         input_dict = self.prepare_input_dict(info)
+        
         if not self.test_mode:
             annos = self.get_ann_info(index)
             input_dict['ann_info'] = annos
@@ -236,12 +243,13 @@ class CustomNuScenesDatasetV2(NuScenesDataset):
         """
         if self.test_mode:
             return self.prepare_test_data(idx)
+        
         while True:
-
             data = self.prepare_train_data(idx)
             if data is None:
                 idx = self._rand_another(idx)
                 continue
+
             return data
 
     def _evaluate_single(self,

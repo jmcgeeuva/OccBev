@@ -45,13 +45,14 @@ python setup.py install
 **f. Install Detectron2 and Timm.**
 ```shell
 pip install einops fvcore seaborn iopath==0.1.9 timm==0.6.13  typing-extensions==4.5.0 pylint ipython==8.12  numpy==1.19.5 matplotlib==3.5.2 numba==0.48.0 pandas==1.4.4 scikit-image==0.19.3 setuptools==59.5.0
-python -m pip install 'git+https://github.com/facebookresearch/detectron2.git'
+python -m pip install 'git+https://github.com/facebookresearch/detectron2.git@v0.6'
 ```
 
 
 **g. Clone BEVFormer.**
 ```
 git clone https://github.com/fundamentalvision/BEVFormer.git
+python -m pip install 'git+https://github.com/facebookresearch/detectron2.git@v0.6'
 ```
 
 **h. Prepare pretrained models.**
@@ -59,7 +60,7 @@ git clone https://github.com/fundamentalvision/BEVFormer.git
 cd bevformer
 mkdir ckpts
 
-cd ckpts & wget https://github.com/zhiqi-li/storage/releases/download/v1.0/r101_dcn_fcos3d_pretrain.pth
+cd ckpts & wget https://github.com/zhiqi-li/storage/releases/download/v1.0/bevformer_r101_dcn_24ep.pth
 ```
 
 note: this pretrained model is the same model used in [detr3d](https://github.com/WangYueFt/detr3d)

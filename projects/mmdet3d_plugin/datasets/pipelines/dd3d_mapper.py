@@ -23,7 +23,10 @@ class DD3DMapper:
         mono_input_dict = []
         for dataset_dict in results['mono_input_dict']:
             dataset_dict = copy.deepcopy(dataset_dict)  # it will be modified by code below
-            image_shape = results['img'].data.shape[-2:]
+            if 'img' not in results.keys():
+                image_shape = results['img_inputs'][0].data.shape[-2:] #results['img'].data.shape[-2:]
+            else:
+                image_shape = results['img'].data.shape[-2:]
             intrinsics = None
             if "intrinsics" in dataset_dict:
                 intrinsics = dataset_dict['intrinsics']

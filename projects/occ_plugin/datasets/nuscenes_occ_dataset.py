@@ -1,0 +1,293 @@
+import numpy as np
+import os
+import copy
+from os import path as osp
+import torch
+from collections import defaultdict, OrderedDict
+
+from mmdet.datasets import DATASETS
+from mmdet3d.datasets import NuScenesDataset
+import mmcv
+from mmcv.parallel import DataContainer as DC
+from nuscenes.eval.common.utils import quaternion_yaw, Quaternion
+
+from projects.occ_plugin.utils.formating import cm_to_ious, format_SC_results, format_SSC_results
+from projects.mmdet3d_plugin.datasets.nuscnes_eval import NuScenesEval_custom
+from projects.mmdet3d_plugin.dd3d.datasets.nuscenes import NuscenesDataset as DD3DNuscenesDataset
+
+from torch.nn.utils.rnn import pad_sequence
+
+@DATASETS.register_module()
+class NuscOCCDataset(NuScenesDataset):
+    def __init__(self, occ_size, pc_range, occ_root, frames=(),mono_cfg=None, overlap_test=False,**kwargs):
+        super().__init__(**kwargs)
+        self.frames = frames
+        self.queue_length = len(frames)
+        self.overlap_test = overlap_test
+        self.mono_cfg = mono_cfg
+        if not self.test_mode and mono_cfg is not None:
+            self.mono_dataset = DD3DNuscenesDataset(**mono_cfg)
+
+        self.data_infos = list(sorted(self.data_infos, key=lambda e: e['timestamp']))
+        self.data_infos = self.data_infos[::self.load_interval]
+        self.occ_size = occ_size
+        self.pc_range = pc_range
+        self.occ_root = occ_root
+        self._set_group_flag()
+
+    def prepare_test_data(self, index):
+        input_dict = self.get_data_info(index)
+
+        if input_dict is None:
+            return None
+
+        self.pre_pipeline(input_dict)
+        example = self.pipeline(input_dict)
+        return example
+
+    def prepare_train_data(self, index):
+        input_dict = self.get_data_info(index)
+        if input_dict is None:
+            return None
+        
+        ## FROM BEV
+        cur_scene_token = input_dict['scene_token']
+        # cur_frame_idx = input_dict['frame_idx']
+        ann_info = copy.deepcopy(input_dict['ann_info'])
+        
+        self.pre_pipeline(input_dict)
+        example = self.pipeline(input_dict)
+        
+        if self.filter_empty_gt and \
+                (example is None or ~(example['gt_labels_3d']._data != -1).any()):
+            return None
+        data_queue = OrderedDict()
+        data_queue[0] = example
+        aug_param = copy.deepcopy(example['aug_param']) if 'aug_param' in example else {}
+        
+        # frame_idx_to_idx = self.scene_to_frame_idx_to_idx[cur_scene_token]
+        for frame_idx in self.frames:
+            chosen_idx = index + frame_idx
+            if frame_idx ==0 or chosen_idx <0 or chosen_idx >= len(self.data_infos):
+                continue
+            info = self.data_infos[chosen_idx]
+            input_dict = self.prepare_input_dict(info)
+            if input_dict['scene_token'] == cur_scene_token:
+                input_dict['ann_info'] = copy.deepcopy(ann_info) # only for pipeline, should never be used 
+                self.pre_pipeline(input_dict)
+                input_dict['aug_param'] = copy.deepcopy(aug_param)
+                example = self.pipeline(input_dict)
+                data_queue[frame_idx] = example
+
+        data_queue = OrderedDict(sorted(data_queue.items()))
+        example = self.union2one(data_queue)
+        return example
+        ## FROM BEV
+
+    def union2one(self, queue: dict):
+        """
+        convert sample queue into one single sample.
+        """
+        lidar2ego = np.eye(4, dtype=np.float32)
+        lidar2ego[:3, :3] = Quaternion(queue[0]['lidar2ego_rotation']).rotation_matrix
+        lidar2ego[:3, 3] = queue[0]['lidar2ego_translation']
+
+        egocurr2global = np.eye(4, dtype=np.float32)
+        egocurr2global[:3,:3] = Quaternion(queue[0]['ego2global_rotation']).rotation_matrix
+        egocurr2global[:3,3] = queue[0]['ego2global_translation']
+        metas_map = {}
+        for i, each in queue.items():
+            metas_map[i] = each['img_metas'].data
+            metas_map[i]['timestamp'] = each['timestamp']
+            if 'aug_param' in each:
+                metas_map[i]['aug_param'] = each['aug_param']
+            if i == 0:
+                metas_map[i]['lidaradj2lidarcurr'] = None
+            else:
+                egoadj2global = np.eye(4, dtype=np.float32)
+                egoadj2global[:3,:3] = Quaternion(each['ego2global_rotation']).rotation_matrix
+                egoadj2global[:3,3] = each['ego2global_translation']
+
+                lidaradj2lidarcurr = np.linalg.inv(lidar2ego) @ np.linalg.inv(egocurr2global) @ egoadj2global @ lidar2ego
+                metas_map[i]['lidaradj2lidarcurr'] = lidaradj2lidarcurr
+                for i_cam in range(len(metas_map[i]['lidar2img'])):
+                    metas_map[i]['lidar2img'][i_cam] = metas_map[i]['lidar2img'][i_cam] @ np.linalg.inv(lidaradj2lidarcurr)
+        
+        imgs_list = [each['img_inputs'][0] for each in queue.values()]
+        # img, 
+        queue[0]['img_inputs'] = DC(torch.stack(imgs_list), cpu_only=False, stack=True)
+        # rots, trans, intrins, post_rots, post_trans, bda
+        # queue[0]['img_inputs'] = DC(torch.stack(imgs_list), cpu_only=False, stack=True)
+        pts_list = [each['points'].data for each in queue.values()]
+        max_len = max(t.shape[0] for t in pts_list)
+
+        
+        padded = pad_sequence(pts_list, batch_first=True) 
+        queue[0]['points'] = DC(padded, #torch.stack(pts_list),
+                              cpu_only=False, stack=True)
+        queue[0]['img_metas'] = DC(metas_map, cpu_only=True)
+        queue = queue[0]
+        return queue
+
+    def prepare_input_dict(self, info):
+        # standard protocal modified from SECOND.Pytorch
+        input_dict = dict(
+            sample_idx=info['token'],
+            pts_filename=info['lidar_path'],
+            sweeps=info['sweeps'],
+            ego2global_translation=info['ego2global_translation'],
+            ego2global_rotation=info['ego2global_rotation'],
+            lidar2ego_translation=info['lidar2ego_translation'],
+            lidar2ego_rotation=info['lidar2ego_rotation'],
+            prev_idx=info['prev'],
+            next_idx=info['next'],
+            scene_token=info['scene_token'],
+            # frame_idx=info['frame_idx'],
+            timestamp=info['timestamp'] / 1e6,
+            
+            can_bus=info['can_bus'],
+            occ_size = np.array(self.occ_size),
+            pc_range = np.array(self.pc_range),
+            lidar_token=info['lidar_token'],
+            # lidarseg=info['lidarseg'],
+            curr=info,
+        )
+
+        if self.modality['use_camera']:
+            image_paths = []
+            lidar2img_rts = []
+            lidar2cam_rts = []
+            cam_intrinsics = []
+            lidar2cam_dic = {}
+            
+            for cam_type, cam_info in info['cams'].items():
+                image_paths.append(cam_info['data_path'])
+                # obtain lidar to image transformation matrix
+                lidar2cam_r = np.linalg.inv(cam_info['sensor2lidar_rotation'])
+                lidar2cam_t = cam_info[
+                    'sensor2lidar_translation'] @ lidar2cam_r.T
+                lidar2cam_rt = np.eye(4)
+                lidar2cam_rt[:3, :3] = lidar2cam_r.T
+                lidar2cam_rt[3, :3] = -lidar2cam_t
+                intrinsic = cam_info['cam_intrinsic']
+                viewpad = np.eye(4)
+                viewpad[:intrinsic.shape[0], :intrinsic.shape[1]] = intrinsic
+                lidar2img_rt = (viewpad @ lidar2cam_rt.T)
+                lidar2img_rts.append(lidar2img_rt)
+
+                cam_intrinsics.append(viewpad)
+                lidar2cam_rts.append(lidar2cam_rt.T)
+                
+                lidar2cam_dic[cam_type] = lidar2cam_rt.T
+
+            input_dict.update(
+                dict(
+                    img_filename=image_paths,
+                    lidar2img=lidar2img_rts,
+                    # cam_intrinsic=cam_intrinsics, --> moved to cam2img
+                    cam2img=cam_intrinsics,
+                    lidar2cam=lidar2cam_rts,
+                    lidar2cam_dic=lidar2cam_dic,
+                ))
+        
+        if self.modality['use_lidar']:
+            # FIXME alter lidar path
+            input_dict['pts_filename'] = input_dict['pts_filename'].replace('./data/nuscenes/', self.data_root)
+            for sw in input_dict['sweeps']:
+                sw['data_path'] = sw['data_path'].replace('./data/nuscenes/', self.data_root)
+
+        return input_dict
+
+    def filter_crowd_annotations(self, data_dict):
+        for ann in data_dict["annotations"]:
+            if ann.get("iscrowd", 0) == 0:
+                return True
+        return False
+
+    def get_data_info(self, index):
+
+        info = self.data_infos[index]
+        input_dict = self.prepare_input_dict(info)
+        
+        ## From BEV
+        if not self.test_mode:
+            annos = self.get_ann_info(index)
+            input_dict['ann_info'] = annos
+
+        if not self.test_mode and self.mono_cfg is not None:
+            if input_dict is None:
+                return None
+            info = self.data_infos[index]
+            img_ids = []
+            for cam_type, cam_info in info['cams'].items():
+                img_ids.append(cam_info['sample_data_token'])
+
+            mono_input_dict = []; mono_ann_index = []
+            for i, img_id in enumerate(img_ids):
+                tmp_dict = self.mono_dataset.getitem_by_datumtoken(img_id)
+                if tmp_dict is not None:
+                    if self.filter_crowd_annotations(tmp_dict):
+                        mono_input_dict.append(tmp_dict)
+                        mono_ann_index.append(i)
+
+            # filter empth annotation
+            if len(mono_ann_index) == 0:
+                return None
+
+            mono_ann_index = DC(mono_ann_index, cpu_only=True)
+            input_dict['mono_input_dict'] = mono_input_dict
+            input_dict['mono_ann_idx'] = mono_ann_index
+        ## From BEV
+        return input_dict
+
+    def __getitem__(self, idx):
+        """Get item from infos according to the given index.
+        Returns:
+            dict: Data dictionary of the corresponding index.
+        """
+        if self.test_mode:
+            return self.prepare_test_data(idx)
+            
+        while True:
+            data = self.prepare_train_data(idx)
+            if data is None:
+                idx = self._rand_another(idx)
+                continue
+            
+            return data
+
+    def evaluate(self, results, logger=None, **kawrgs):
+        eval_results = {}
+        
+        ''' evaluate SC '''
+        evaluation_semantic = sum(results['SC_metric'])
+        ious = cm_to_ious(evaluation_semantic)
+        res_table, res_dic = format_SC_results(ious[1:], return_dic=True)
+        for key, val in res_dic.items():
+            eval_results['SC_{}'.format(key)] = val
+        if logger is not None:
+            logger.info('SC Evaluation')
+            logger.info(res_table)
+        
+        ''' evaluate SSC '''
+        evaluation_semantic = sum(results['SSC_metric'])
+        ious = cm_to_ious(evaluation_semantic)
+        res_table, res_dic = format_SSC_results(ious, return_dic=True)
+        for key, val in res_dic.items():
+            eval_results['SSC_{}'.format(key)] = val
+        if logger is not None:
+            logger.info('SSC Evaluation')
+            logger.info(res_table)
+        
+        ''' evaluate SSC_fine '''
+        if 'SSC_metric_fine' in results.keys():
+            evaluation_semantic = sum(results['SSC_metric_fine'])
+            ious = cm_to_ious(evaluation_semantic)
+            res_table, res_dic = format_SSC_results(ious, return_dic=True)
+            for key, val in res_dic.items():
+                eval_results['SSC_fine_{}'.format(key)] = val
+            if logger is not None:
+                logger.info('SSC fine Evaluation')
+                logger.info(res_table)
+            
+        return eval_results

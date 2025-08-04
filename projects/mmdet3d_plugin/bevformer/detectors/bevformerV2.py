@@ -195,6 +195,7 @@ class BEVFormerV2(MVXTwoStageDetector):
         img_metas = OrderedDict(sorted(img_metas[0].items()))
         img_dict = {}
         for ind, t in enumerate(img_metas.keys()):
+            raise ValueError(points.shape)
             img_dict[t] = img[:, ind, ...]
 
         img = img_dict[0]

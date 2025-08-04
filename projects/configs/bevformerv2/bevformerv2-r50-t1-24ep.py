@@ -18,7 +18,7 @@ class_names = [
     'pedestrian', 'traffic_cone', 'trailer', 'truck'
 ]
 dataset_type = 'CustomNuScenesDatasetV2'
-data_root = 'data/nuscenes/'
+data_root = './data/nuscenes/'
 # Input modality for nuScenes dataset, this is consistent with the submission
 # format which requires the information in input_modality.
 input_modality = dict(
@@ -30,7 +30,7 @@ input_modality = dict(
 img_norm_cfg = dict(mean=[103.53, 116.28, 123.675], std=[1, 1, 1], to_rgb=False)
 bev_h_ = 200
 bev_w_ = 200
-frames = (0,)
+frames = (-3, -2, -1, 0,)
 group_detr = 11
 voxel_size = [102.4 / bev_h_, 102.4 / bev_w_, 8]
 ida_aug_conf = {
@@ -118,7 +118,7 @@ data = dict(
         type='CustomNuScenesDatasetV2',
         frames=frames,
         data_root=data_root,
-        ann_file=data_root + 'nuscenes_infos_temporal_train.pkl',
+        ann_file='../data/nuscenes/' + 'nuscenes_infos_temporal_train.pkl',
         pipeline=train_pipeline,
         classes=class_names,
         modality=input_modality,
@@ -126,15 +126,15 @@ data = dict(
         use_valid_flag=True,
         box_type_3d='LiDAR',
         mono_cfg=dict(
-            name='nusc_trainval',
-            data_root='data/nuscenes/',
+            name='nusc_mini_train',
+            data_root='../data/nuscenes/',
             min_num_lidar_points=3,
             min_box_visibility=0.2)),
     val=dict(
         type='CustomNuScenesDatasetV2',
         frames=frames,
-        data_root='data/nuscenes/',
-        ann_file=data_root + 'nuscenes_infos_temporal_val.pkl',
+        data_root='./data/nuscenes/',
+        ann_file='../data/nuscenes/' + 'nuscenes_infos_temporal_val.pkl',
         pipeline=eval_pipeline,
         classes=class_names,
         modality=input_modality,
@@ -142,8 +142,8 @@ data = dict(
     test=dict(
         type='CustomNuScenesDatasetV2',
         frames=frames,
-        data_root='data/nuscenes/',
-        ann_file=data_root + 'nuscenes_infos_temporal_val.pkl',
+        data_root='./data/nuscenes/',
+        ann_file='../data/nuscenes/' + 'nuscenes_infos_temporal_val.pkl',
         pipeline=eval_pipeline,
         classes=class_names,
         modality=input_modality),
@@ -152,9 +152,9 @@ data = dict(
 evaluation = dict(interval=4, pipeline=eval_pipeline)
 
 # model
-load_from = './ckpts/fcos_r50_coco_2mmdet.pth'
+load_from = './ckpts/bevformer_r101_dcn_24ep.pth'
 plugin = True
-plugin_dir = 'projects/mmdet3d_plugin/'
+mm_plugin_dir = 'projects/mmdet3d_plugin/'
 _dim_ = 256
 _pos_dim_ = 128
 _ffn_dim_ = 512

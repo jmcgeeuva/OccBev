@@ -4,6 +4,7 @@
 # ---------------------------------------------
 
 import mmcv
+import argparse
 from nuscenes.nuscenes import NuScenes
 from PIL import Image
 from nuscenes.utils.geometry_utils import view_points, box_in_image, BoxVisibility, transform_matrix
@@ -313,7 +314,7 @@ def lidiar_render(sample_token, data,out_path=None):
     gt_annotations.add_boxes(sample_token, bbox_gt_list)
     pred_annotations.add_boxes(sample_token, bbox_pred_list)
     print('green is ground truth')
-    print('blue is the predited result')
+    print('blue is the predicted result')
     visualize_sample(nusc, sample_token, gt_annotations, pred_annotations, savepath=out_path+'_bev')
 
 
@@ -469,9 +470,16 @@ def render_sample_data(
     plt.close()
 
 if __name__ == '__main__':
-    nusc = NuScenes(version='v1.0-trainval', dataroot='./data/nuscenes', verbose=True)
+    parser = argparse.ArgumentParser(description='BEVFormer visualization')
+    parser.add_argument('visdir', help='working directory for visualization')
+    parser.add_argument('--outdir', default='./', help='output directory for visualization')
+    parser.add_argument('--workdir', default='./../data/nuscenes', help='working directory for visualization')
+    parser.add_argument('--version', default='v1.0-mini', help='working directory for visualization')
+    args = parser.parse_args()
+
+    nusc = NuScenes(version=args.version, dataroot=args.workdir, verbose=True)
     # render_annotation('7603b030b42a4b1caa8c443ccc1a7d52')
-    bevformer_results = mmcv.load('test/bevformer_base/Thu_Jun__9_16_22_37_2022/pts_bbox/results_nusc.json')
+    bevformer_results = mmcv.load(args.visdir)
     sample_token_list = list(bevformer_results['results'].keys())
     for id in range(0, 10):
-        render_sample_data(sample_token_list[id], pred_data=bevformer_results, out_path=sample_token_list[id])
+        render_sample_data(sample_token_list[id], pred_data=bevformer_results, out_path=args.outdir+'/'+sample_token_list[id])

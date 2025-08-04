@@ -133,7 +133,7 @@ class CropResizeFlipImage(object):
                         box = np.minimum(box, list(img.size + img.size))
                         ann["bbox"] = box
 
-        results["img"] = new_imgs
+        results["img_inputs"] = new_imgs
         results['lidar2img'] = [np.matmul(results['cam2img'][i], results['lidar2cam'][i]) for i in
                                 range(len(results['lidar2cam']))]
 
