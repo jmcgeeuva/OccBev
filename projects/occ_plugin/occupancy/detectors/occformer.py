@@ -81,7 +81,6 @@ class OccFormer(BEVDepth):
 
     def image_encoder(self, img):
         imgs = img
-        raise ValueError(imgs.shape)
         B, N, C, imH, imW = imgs.shape
         imgs = imgs.view(B * N, C, imH, imW)
         
@@ -109,7 +108,7 @@ class OccFormer(BEVDepth):
             torch.cuda.synchronize()
             t0 = time.time()
                 
-        img_enc_feats = self.image_encoder(img)
+        img_enc_feats = self.image_encoder(img[0])
         x = img_enc_feats['x']
         img_feats = img_enc_feats['img_feats']
         
@@ -148,7 +147,7 @@ class OccFormer(BEVDepth):
         pts_feats = pts_enc_feats['pts_feats']
         return pts_enc_feats['x'], pts_feats
 
-    def extract_feat(self, points, img, img_metas):
+    def extract_feat(self, points, img, img_metas, points_occ=None):
         """Extract features from images and points."""
         img_voxel_feats = None
         pts_voxel_feats, pts_feats = None, None
@@ -183,13 +182,15 @@ class OccFormer(BEVDepth):
             self.time_stats['occ_encoder'].append(t2 - t1)
         
         transform = img[1:8] if img is not None else None
-        occ_feats = self.occ_head(voxel_feats=voxel_feats, 
-                                # gt_occ,
-                                points=points_occ, 
-                                img_metas=img_metas, 
-                                img_feats=img_feats, 
-                                pts_feats=pts_feats, 
-                                transform=transform)
+        occ_feats = self.occ_head(
+                                   voxel_feats=voxel_feats, 
+                                   # gt_occ,
+                                   points=None, 
+                                   img_metas=img_metas, 
+                                   img_feats=img_feats, 
+                                   pts_feats=pts_feats, 
+                                   transform=transform
+                                 )
 
         # Uses output_voxels for transformers but output_voxels_fine and output_coords_fine can be used for loss calc
         return img_feats, occ_feats['output_voxels'], occ_feats['output_voxels_fine'], occ_feats['output_coords_fine']
@@ -252,7 +253,7 @@ class OccFormer(BEVDepth):
         else:
             return self.forward_test(**kwargs)
 
-    def obtain_history_bev(self, img_dict, img_metas_dict, points=None):
+    def obtain_history_bev(self, img_dict, img_metas_dict, point_dict=None):
         """Obtain history BEV features iteratively. To save GPU memory, gradients are not calculated.
         """
         # Modify: roll back to previous version for single frame
@@ -260,15 +261,15 @@ class OccFormer(BEVDepth):
         self.eval()
         prev_occ = OrderedDict({i: None for i in self.frames})
         with torch.no_grad():
-            for t in img_dict.keys():
-                img = img_dict[t]
-                img_metas = [img_metas_dict[t], ]
-                img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points=points, img=img, img_metas=img_metas)
+            for t_i, t_p in zip(img_dict.keys(), point_dict.keys()):
+                img = img_dict[t_i]
+                pts = point_dict[t_p]
+                img_metas = [img_metas_dict[t_i], ]
+                img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points=pts, img=img, img_metas=img_metas)
                 if self.num_levels:
                     occ_feats = occ_feats[:self.num_levels]
-                occ = self.pts_bbox_head(
-                    occ_feats, img_metas, None, only_bev=True)
-                prev_occ[t] = occ.detach()
+                occ = self.pts_bbox_head(occ_feats, img_metas, None, only_bev=True)
+                prev_occ[t_i] = occ.detach()
         if is_training:
             self.train()
         return list(prev_occ.values())
@@ -296,24 +297,28 @@ class OccFormer(BEVDepth):
         img_dict = {}
         point_dict = {}
         for ind, t in enumerate(img_metas.keys()):
-            img_dict[t] = img_inputs[:, ind, ...]
-            # if points is not None:
-            #     point_dict[t] = points[:, ind, ...]
-            # else:
-            #     point_dict[t] = None
-
+            img_dict[t] = (
+                            img_inputs[0][:, ind, ...], 
+                            img_inputs[1][:, ind, ...], 
+                            img_inputs[2][:, ind, ...], 
+                            img_inputs[3][:, ind, ...], 
+                            img_inputs[4][:, ind, ...], 
+                            img_inputs[5][:, ind, ...], 
+                            img_inputs[6][:, ind, ...]
+                          )
+            point_dict[t] = points[:, ind, ...]
 
         img = img_dict[0]
         img_dict.pop(0)
 
         prev_img_metas = copy.deepcopy(img_metas)
         prev_img_metas.pop(0)
-        prev_bev = self.obtain_history_bev(img_dict, prev_img_metas, points)
+        prev_bev = self.obtain_history_bev(img_dict, prev_img_metas, point_dict)
 
         img_metas = [img_metas[0], ]
 
         ## ERROR MOST LIKELY JERE
-        img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points, img=img, img_metas=img_metas)
+        img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points, points_occ=None, img=img, img_metas=img_metas)
         losses = dict()
         losses_pts = self.forward_pts_train(occ_feats if self.num_levels is None
                                             else occ_feats[:self.num_levels], gt_bboxes_3d,

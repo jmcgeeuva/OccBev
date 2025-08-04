@@ -222,7 +222,7 @@ data = dict(
             # ),
             dict(
                 type='CustomCollect3D',
-                keys=['gt_bboxes_3d', 'gt_labels_3d', 'points', 'gt_occ', 'img_inputs',
+                keys=['gt_bboxes_3d', 'gt_labels_3d', 'points', 'gt_occ',  'img_inputs',
                       #'img', 'rots', 'trans', 'intrins', 'post_rots', 'post_trans', 'bda',
                       'ego2global_translation', 'ego2global_rotation', 'lidar2ego_translation', 'lidar2ego_rotation',
                       'timestamp', 'aug_param', 'mono_input_dict', 'mono_ann_idx']

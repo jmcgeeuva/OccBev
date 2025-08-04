@@ -158,7 +158,7 @@ class OccHead(nn.Module):
         return output
      
     def forward(self, voxel_feats, img_feats=None, pts_feats=None, transform=None, **kwargs):
-        assert type(voxel_feats) is list and len(voxel_feats) == self.num_level
+        assert type(voxel_feats) is list and len(voxel_feats) == self.num_level, f'{type(voxel_feats)}, {len(voxel_feats)} == {self.num_level}'
         
         # forward voxel 
         output = self.forward_coarse_voxel(voxel_feats)

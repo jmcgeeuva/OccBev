@@ -113,10 +113,30 @@ class NuscOCCDataset(NuScenesDataset):
                 for i_cam in range(len(metas_map[i]['lidar2img'])):
                     metas_map[i]['lidar2img'][i_cam] = metas_map[i]['lidar2img'][i_cam] @ np.linalg.inv(lidaradj2lidarcurr)
         
-        imgs_list = [each['img_inputs'][0] for each in queue.values()]
         # img, 
-        queue[0]['img_inputs'] = DC(torch.stack(imgs_list), cpu_only=False, stack=True)
-        # rots, trans, intrins, post_rots, post_trans, bda
+        imgs_list = [each['img_inputs'][0] for each in queue.values()]
+        # rots, 
+        rots_list = [each['img_inputs'][1] for each in queue.values()]
+        # trans, 
+        trans_list = [each['img_inputs'][2] for each in queue.values()]
+        # intrins, 
+        intrins_list = [each['img_inputs'][3] for each in queue.values()]
+        # post_rots, 
+        post_rots_list = [each['img_inputs'][4] for each in queue.values()]
+        # post_trans, 
+        post_trans_list = [each['img_inputs'][5] for each in queue.values()]
+        # bda
+        bda_list = [each['img_inputs'][6] for each in queue.values()]
+        
+        queue[0]['img_inputs'] = (
+                                    DC(torch.stack(imgs_list), cpu_only=False, stack=True),       # img, 
+                                    DC(torch.stack(rots_list), cpu_only=False, stack=True),       # rots, 
+                                    DC(torch.stack(trans_list), cpu_only=False, stack=True),      # trans, 
+                                    DC(torch.stack(intrins_list), cpu_only=False, stack=True),    # intrins, 
+                                    DC(torch.stack(post_rots_list), cpu_only=False, stack=True),  # post_rots, 
+                                    DC(torch.stack(post_trans_list), cpu_only=False, stack=True), # post_trans, 
+                                    DC(torch.stack(bda_list), cpu_only=False, stack=True)         # bda
+                                 )
         # queue[0]['img_inputs'] = DC(torch.stack(imgs_list), cpu_only=False, stack=True)
         pts_list = [each['points'].data for each in queue.values()]
         max_len = max(t.shape[0] for t in pts_list)
