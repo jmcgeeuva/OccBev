@@ -107,7 +107,6 @@ data = dict(
     samples_per_gpu=1,
     workers_per_gpu=8,
     train=dict(
-        # type='CustomNuScenesDatasetV2',
         type='NuscOCCDataset',
         occ_root='../data/nuScenes-Occupancy',
         occ_size=[512, 512, 40],
@@ -131,10 +130,10 @@ data = dict(
                 is_train=True,
                 data_config=dict(
                     cams=[
-                        'CAM_FRONT_LEFT', 'CAM_FRONT', 'CAM_FRONT_RIGHT',
-                        'CAM_BACK_LEFT', 'CAM_BACK', 'CAM_BACK_RIGHT'
+                        'CAM_FRONT_LEFT', 'CAM_FRONT_RIGHT' #,'CAM_FRONT', 
+                        #'CAM_BACK_LEFT', 'CAM_BACK', 'CAM_BACK_RIGHT'
                     ],
-                    Ncams=6,
+                    Ncams=2,
                     input_size=(896, 1600),
                     src_size=(900, 1600),
                     resize=(-0.06, 0.11),
@@ -347,97 +346,97 @@ data = dict(
     #         pc_range=[-51.2, -51.2, -5.0, 51.2, 51.2, 3.0],
     #         box_type_3d='LiDAR'
     # ),
-    val=dict(
-        type='NuscOCCDataset',
-        ann_file='.././data/nuscenes/nuscenes_infos_temporal_val.pkl',
-        pipeline=[
-            dict(
-                type='LoadPointsFromFile',
-                coord_type='LIDAR',
-                load_dim=5,
-                use_dim=5),
-            dict(type='LoadPointsFromMultiSweeps', sweeps_num=10),
-            dict(
-                type='LoadMultiViewImageFromFiles_BEVDet',
-                data_config=dict(
-                    cams=[
-                        'CAM_FRONT_LEFT', 'CAM_FRONT', 'CAM_FRONT_RIGHT',
-                        'CAM_BACK_LEFT', 'CAM_BACK', 'CAM_BACK_RIGHT'
-                    ],
-                    Ncams=6,
-                    input_size=(896, 1600),
-                    src_size=(900, 1600),
-                    resize=(-0.06, 0.11),
-                    rot=(-5.4, 5.4),
-                    flip=True,
-                    crop_h=(0.0, 0.0),
-                    resize_test=0.0),
-                depth_gt_path='../data/depth_gt',
-                sequential=False,
-                aligned=True,
-                trans_only=False,
-                mmlabnorm=True,
-                img_norm_cfg=None),
-            dict(
-                type='LoadAnnotationsBEVDepth',
-                bda_aug_conf=dict(
-                    rot_lim=(0, 0),
-                    scale_lim=(0.95, 1.05),
-                    flip_dx_ratio=0.5,
-                    flip_dy_ratio=0.5),
-                classes=[
-                    'car', 'truck', 'construction_vehicle', 'bus', 'trailer',
-                    'barrier', 'motorcycle', 'bicycle', 'pedestrian',
-                    'traffic_cone'
-                ],
-                input_modality=dict(
-                    use_lidar=True,
-                    use_camera=True,
-                    use_radar=False,
-                    use_map=False,
-                    use_external=False),
-                is_train=False),
-            dict(
-                type='LoadOccupancy',
-                to_float32=True,
-                use_semantic=True,
-                occ_path='.././data/nuscenes-Occupancy',
-                grid_size=[512, 512, 40],
-                use_vel=False,
-                unoccupied=0,
-                pc_range=[-51.2, -51.2, -5.0, 51.2, 51.2, 3.0],
-                cal_visible=False),
-            dict(
-                type='OccDefaultFormatBundle3D',
-                class_names=[
-                    'car', 'truck', 'construction_vehicle', 'bus', 'trailer',
-                    'barrier', 'motorcycle', 'bicycle', 'pedestrian',
-                    'traffic_cone'
-                ],
-                with_label=False),
-            dict(
-                type='Collect3D',
-                keys=['img_inputs', 'gt_occ', 'points'],
-                meta_keys=[
-                    'pc_range', 'occ_size', 'scene_token', 'lidar_token'
-                ])
-        ],
-        classes=[
-            'car', 'truck', 'construction_vehicle', 'bus', 'trailer',
-            'barrier', 'motorcycle', 'bicycle', 'pedestrian', 'traffic_cone'
-        ],
-        modality=dict(
-            use_lidar=True,
-            use_camera=True,
-            use_radar=False,
-            use_map=False,
-            use_external=False),
-        test_mode=True,
-        box_type_3d='LiDAR',
-        occ_root='.././data/nuscenes-Occupancy',
-        data_root='././data/nuscenes/',
-        occ_size=[512, 512, 40],
-        pc_range=[-51.2, -51.2, -5.0, 51.2, 51.2, 3.0]),
+    # val=dict(
+    #     type='NuscOCCDataset',
+    #     ann_file='.././data/nuscenes/nuscenes_infos_temporal_val.pkl',
+    #     pipeline=[
+    #         dict(
+    #             type='LoadPointsFromFile',
+    #             coord_type='LIDAR',
+    #             load_dim=5,
+    #             use_dim=5),
+    #         dict(type='LoadPointsFromMultiSweeps', sweeps_num=10),
+    #         dict(
+    #             type='LoadMultiViewImageFromFiles_BEVDet',
+    #             data_config=dict(
+    #                 cams=[
+    #                     'CAM_FRONT_LEFT', 'CAM_FRONT', 'CAM_FRONT_RIGHT',
+    #                     'CAM_BACK_LEFT', 'CAM_BACK', 'CAM_BACK_RIGHT'
+    #                 ],
+    #                 Ncams=6,
+    #                 input_size=(896, 1600),
+    #                 src_size=(900, 1600),
+    #                 resize=(-0.06, 0.11),
+    #                 rot=(-5.4, 5.4),
+    #                 flip=True,
+    #                 crop_h=(0.0, 0.0),
+    #                 resize_test=0.0),
+    #             depth_gt_path='../data/depth_gt',
+    #             sequential=False,
+    #             aligned=True,
+    #             trans_only=False,
+    #             mmlabnorm=True,
+    #             img_norm_cfg=None),
+    #         dict(
+    #             type='LoadAnnotationsBEVDepth',
+    #             bda_aug_conf=dict(
+    #                 rot_lim=(0, 0),
+    #                 scale_lim=(0.95, 1.05),
+    #                 flip_dx_ratio=0.5,
+    #                 flip_dy_ratio=0.5),
+    #             classes=[
+    #                 'car', 'truck', 'construction_vehicle', 'bus', 'trailer',
+    #                 'barrier', 'motorcycle', 'bicycle', 'pedestrian',
+    #                 'traffic_cone'
+    #             ],
+    #             input_modality=dict(
+    #                 use_lidar=True,
+    #                 use_camera=True,
+    #                 use_radar=False,
+    #                 use_map=False,
+    #                 use_external=False),
+    #             is_train=False),
+    #         dict(
+    #             type='LoadOccupancy',
+    #             to_float32=True,
+    #             use_semantic=True,
+    #             occ_path='.././data/nuscenes-Occupancy',
+    #             grid_size=[512, 512, 40],
+    #             use_vel=False,
+    #             unoccupied=0,
+    #             pc_range=[-51.2, -51.2, -5.0, 51.2, 51.2, 3.0],
+    #             cal_visible=False),
+    #         dict(
+    #             type='OccDefaultFormatBundle3D',
+    #             class_names=[
+    #                 'car', 'truck', 'construction_vehicle', 'bus', 'trailer',
+    #                 'barrier', 'motorcycle', 'bicycle', 'pedestrian',
+    #                 'traffic_cone'
+    #             ],
+    #             with_label=False),
+    #         dict(
+    #             type='Collect3D',
+    #             keys=['img_inputs', 'gt_occ', 'points'],
+    #             meta_keys=[
+    #                 'pc_range', 'occ_size', 'scene_token', 'lidar_token'
+    #             ])
+    #     ],
+    #     classes=[
+    #         'car', 'truck', 'construction_vehicle', 'bus', 'trailer',
+    #         'barrier', 'motorcycle', 'bicycle', 'pedestrian', 'traffic_cone'
+    #     ],
+    #     modality=dict(
+    #         use_lidar=True,
+    #         use_camera=True,
+    #         use_radar=False,
+    #         use_map=False,
+    #         use_external=False),
+    #     test_mode=True,
+    #     box_type_3d='LiDAR',
+    #     occ_root='.././data/nuscenes-Occupancy',
+    #     data_root='././data/nuscenes/',
+    #     occ_size=[512, 512, 40],
+    #     pc_range=[-51.2, -51.2, -5.0, 51.2, 51.2, 3.0]),
     test=dict(
         type='NuscOCCDataset',
         data_root='./data/nuscenes/',
@@ -707,7 +706,7 @@ model = dict(
         empty_idx=0,
         num_level=4,
         in_channels=[256, 256, 256, 256],
-        out_channel=17,
+        out_channel=5,
         point_cloud_range=[-51.2, -51.2, -5.0, 51.2, 51.2, 3.0],
         loss_weight_cfg=dict(
             loss_voxel_ce_weight=1.0,
