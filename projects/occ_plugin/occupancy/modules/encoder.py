@@ -225,7 +225,7 @@ class OccFormerEncoder(TransformerLayerSequence):
                 spatial_shapes=spatial_shapes,
                 level_start_index=level_start_index,
                 reference_points_cam=reference_points_cam,
-                occ_mask=occ_mask,
+                bev_mask=occ_mask,
                 prev_occ=prev_occ,
                 **kwargs)
 

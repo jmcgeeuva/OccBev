@@ -30,7 +30,7 @@ input_modality = dict(
 img_norm_cfg = dict(mean=[103.53, 116.28, 123.675], std=[1, 1, 1], to_rgb=False)
 bev_h_ = 200
 bev_w_ = 200
-frames = (-7,-6,-5,-4,-3,-2,-1,0)
+frames = (0,)
 group_detr = 11
 voxel_size = [102.4 / bev_h_, 102.4 / bev_w_, 8]
 ida_aug_conf = {
@@ -105,7 +105,7 @@ eval_pipeline = [
 
 data = dict(
     samples_per_gpu=1,
-    workers_per_gpu=4,
+    workers_per_gpu=8,
     train=dict(
         # type='CustomNuScenesDatasetV2',
         type='NuscOCCDataset',
@@ -155,7 +155,7 @@ data = dict(
             # dict(type='PhotoMetricDistortionMultiViewImage'),
             # dict(type='CropResizeFlipImage', data_aug_conf=ida_aug_conf, training=True, debug=False),
             # dict(type='NormalizeMultiviewImage', **img_norm_cfg),
-            # dict(type='PadMultiViewImage', size_divisor=32),
+            dict(type='PadMultiViewImage', size_divisor=32),
             # dict(type='DefaultFormatBundle3D', class_names=class_names),
             dict(
                 type='LoadAnnotationsBEVDepth',
@@ -726,10 +726,11 @@ model = dict(
         with_box_refine=True,
         as_two_stage=False,
         transformer=dict(
-            type='PerceptionTransformerV2',
-            embed_dims=_dim_,
+            type='PerceptionTransformerOccV2',
+            embed_dims=128,
             frames=frames,
-            inter_channels=_dim_*2,
+            num_cams=17,
+            inter_channels=128*2,
             encoder=dict(
                 type='OccFormerEncoder',
                 num_layers=6,
@@ -741,22 +742,32 @@ model = dict(
                     attn_cfgs=[
                         dict(
                             type='TemporalSelfAttention',
-                            embed_dims=_dim_,
+                            embed_dims=128,
                             num_levels=1),
                         dict(
                             type='SpatialCrossAttention',
                             pc_range=point_cloud_range,
+                            num_cams=17,
                             deformable_attention=dict(
                                 type='MSDeformableAttention3D',
-                                embed_dims=_dim_,
+                                embed_dims=128,
                                 num_points=8,
                                 num_levels=4),
-                            embed_dims=_dim_)
+                            embed_dims=128)
                     ],
-                    feedforward_channels=_ffn_dim_,
+                    ffn_cfgs=dict(
+                        type='FFN',
+                        embed_dims=128,
+                        feedforward_channels=1024,
+                        num_fcs=2,
+                        ffn_drop=0.,
+                        act_cfg=dict(type='ReLU', inplace=True),
+                    ),
+                    feedforward_channels=128,
                     ffn_dropout=0.1,
                     operation_order=('self_attn', 'norm', 'cross_attn', 'norm',
-                                     'ffn', 'norm'))),
+                                     'ffn', 'norm'))
+            ),
             decoder=dict(
                 type='DetectionTransformerDecoder',
                 num_layers=6,
@@ -778,7 +789,9 @@ model = dict(
                     feedforward_channels=_ffn_dim_,
                     ffn_dropout=0.1,
                     operation_order=('self_attn', 'norm', 'cross_attn', 'norm',
-                                     'ffn', 'norm')))),
+                                     'ffn', 'norm'))
+            )
+        ),
         bbox_coder=dict(
             type='NMSFreeCoder',
             post_center_range=[-61.2, -61.2, -10.0, 61.2, 61.2, 10.0],
@@ -788,7 +801,7 @@ model = dict(
             num_classes=10),
         positional_encoding=dict(
             type='LearnedPositionalEncoding',
-            num_feats=_pos_dim_,
+            num_feats=128//2,
             row_num_embed=bev_h_,
             col_num_embed=bev_w_),
         loss_cls=dict(
@@ -862,11 +875,15 @@ model = dict(
             point_cloud_range=point_cloud_range,
             out_size_factor=4,
             assigner=dict(
-                type='HungarianAssigner3D',
-                cls_cost=dict(type='FocalLossCost', weight=2.0),
-                reg_cost=dict(type='SmoothL1Cost', weight=0.75),
-                iou_cost=dict(type='IoUCost', weight=0.0),
-                pc_range=point_cloud_range))))
+                    type='HungarianAssigner3D',
+                    cls_cost=dict(type='FocalLossCost', weight=2.0),
+                    reg_cost=dict(type='SmoothL1Cost', weight=0.75),
+                    iou_cost=dict(type='IoUCost', weight=0.0),
+                    pc_range=point_cloud_range
+                )
+            )
+    )
+)
 
 # optimizer
 optimizer = dict(

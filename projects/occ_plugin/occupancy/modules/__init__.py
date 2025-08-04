@@ -5,4 +5,5 @@
 from .encoder import OccFormerEncoder, OccFormerLayer
 # from .decoder import DetectionTransformerDecoder
 # from .group_attention import GroupMultiheadAttention
+from .transformerV2 import PerceptionTransformerOccV2, PerceptionTransformerOccEncoder
 

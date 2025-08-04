@@ -23,7 +23,7 @@ class OccFormerHead(DETRHead):
             the outputs of encoder.
         transformer (obj:`ConfigDict`): ConfigDict is used for building
             the Encoder and Decoder.
-        bev_h, bev_w (int): spatial shape of BEV queries.
+        occ_h, occ_w (int): spatial shape of Occ queries.
     """
 
     def __init__(self,
@@ -34,12 +34,12 @@ class OccFormerHead(DETRHead):
                  bbox_coder=None,
                  num_cls_fcs=2,
                  code_weights=None,
-                 bev_h=30,
-                 bev_w=30,
+                 occ_h=30,
+                 occ_w=30,
                  **kwargs):
 
-        self.bev_h = bev_h
-        self.bev_w = bev_w
+        self.occ_h = occ_h
+        self.occ_w = occ_w
         self.fp16_enabled = False
 
         self.with_box_refine = with_box_refine
@@ -101,8 +101,8 @@ class OccFormerHead(DETRHead):
                 [reg_branch for _ in range(num_pred)])
 
         if not self.as_two_stage:
-            self.bev_embedding = nn.Embedding(
-                self.bev_h * self.bev_w, self.embed_dims)
+            self.occ_embedding = nn.Embedding(
+                self.occ_h * self.occ_w, self.embed_dims)
             self.query_embedding = nn.Embedding(self.num_query,
                                                 self.embed_dims * 2)
 
@@ -115,14 +115,14 @@ class OccFormerHead(DETRHead):
                 nn.init.constant_(m[-1].bias, bias_init)
 
     @auto_fp16(apply_to=('mlvl_feats'))
-    def forward(self, mlvl_feats, img_metas, prev_bev=None,  only_bev=False):
+    def forward(self, mlvl_feats, img_metas, prev_occ=None,  only_occ=False):
         """Forward function.
         Args:
             mlvl_feats (tuple[Tensor]): Features from the upstream
                 network, each is a 5D-tensor with shape
                 (B, N, C, H, W).
-            prev_bev: previous bev featues
-            only_bev: only compute BEV features with encoder. 
+            prev_occ: previous occ featues
+            only_occ: only compute Occ features with encoder. 
         Returns:
             all_cls_scores (Tensor): Outputs from the classification head, \
                 shape [nb_dec, bs, num_query, cls_out_channels]. Note \
@@ -134,41 +134,41 @@ class OccFormerHead(DETRHead):
         bs, num_cam, _, _, _ = mlvl_feats[0].shape
         dtype = mlvl_feats[0].dtype
         object_query_embeds = self.query_embedding.weight.to(dtype)
-        bev_queries = self.bev_embedding.weight.to(dtype)
+        occ_queries = self.occ_embedding.weight.to(dtype)
 
-        bev_mask = torch.zeros((bs, self.bev_h, self.bev_w),
-                               device=bev_queries.device).to(dtype)
-        bev_pos = self.positional_encoding(bev_mask).to(dtype)
+        occ_mask = torch.zeros((bs, self.occ_h, self.occ_w),
+                               device=occ_queries.device).to(dtype)
+        occ_pos = self.positional_encoding(occ_mask).to(dtype)
 
-        if only_bev:  # only use encoder to obtain BEV features, TODO: refine the workaround
-            return self.transformer.get_bev_features(
+        if only_occ:  # only use encoder to obtain Occ features, TODO: refine the workaround
+            return self.transformer.get_occ_features(
                 mlvl_feats,
-                bev_queries,
-                self.bev_h,
-                self.bev_w,
-                grid_length=(self.real_h / self.bev_h,
-                             self.real_w / self.bev_w),
-                bev_pos=bev_pos,
+                occ_queries,
+                self.occ_h,
+                self.occ_w,
+                grid_length=(self.real_h / self.occ_h,
+                             self.real_w / self.occ_w),
+                occ_pos=occ_pos,
                 img_metas=img_metas,
-                prev_bev=prev_bev,
+                prev_occ=prev_occ,
             )
         else:
             outputs = self.transformer(
                 mlvl_feats,
-                bev_queries,
+                occ_queries,
                 object_query_embeds,
-                self.bev_h,
-                self.bev_w,
-                grid_length=(self.real_h / self.bev_h,
-                             self.real_w / self.bev_w),
-                bev_pos=bev_pos,
+                self.occ_h,
+                self.occ_w,
+                grid_length=(self.real_h / self.occ_h,
+                             self.real_w / self.occ_w),
+                occ_pos=occ_pos,
                 reg_branches=self.reg_branches if self.with_box_refine else None,  # noqa:E501
                 cls_branches=self.cls_branches if self.as_two_stage else None,
                 img_metas=img_metas,
-                prev_bev=prev_bev
+                prev_occ=prev_occ
         )
 
-        bev_embed, hs, init_reference, inter_references = outputs
+        occ_embed, hs, init_reference, inter_references = outputs
         hs = hs.permute(0, 2, 1, 3)
         outputs_classes = []
         outputs_coords = []
@@ -203,7 +203,7 @@ class OccFormerHead(DETRHead):
         outputs_coords = torch.stack(outputs_coords)
 
         outs = {
-            'bev_embed': bev_embed,
+            'occ_embed': occ_embed,
             'all_cls_scores': outputs_classes,
             'all_bbox_preds': outputs_coords,
             'enc_cls_scores': None,
@@ -520,47 +520,47 @@ class OccFormerHead_GroupDETR(OccFormerHead):
         kwargs['num_query'] = group_detr * kwargs['num_query']
         super().__init__(*args, **kwargs)
 
-    def forward(self, mlvl_feats, img_metas, prev_bev=None,  only_bev=False):
+    def forward(self, mlvl_feats, img_metas, prev_occ=None,  only_occ=False):
         bs, num_cam, _, _, _ = mlvl_feats[0].shape
         dtype = mlvl_feats[0].dtype
         object_query_embeds = self.query_embedding.weight.to(dtype)
         if not self.training:  # NOTE: Only difference to OccFormer head
             object_query_embeds = object_query_embeds[:self.num_query // self.group_detr]
-        bev_queries = self.bev_embedding.weight.to(dtype)
+        occ_queries = self.occ_embedding.weight.to(dtype)
 
-        bev_mask = torch.zeros((bs, self.bev_h, self.bev_w),
-                               device=bev_queries.device).to(dtype)
-        bev_pos = self.positional_encoding(bev_mask).to(dtype)
+        occ_mask = torch.zeros((bs, self.occ_h, self.occ_w),
+                               device=occ_queries.device).to(dtype)
+        occ_pos = self.positional_encoding(occ_mask).to(dtype)
 
-        if only_bev:
-            return self.transformer.get_bev_features(
+        if only_occ:
+            return self.transformer.get_occ_features(
                 mlvl_feats,
-                bev_queries,
-                self.bev_h,
-                self.bev_w,
-                grid_length=(self.real_h / self.bev_h,
-                             self.real_w / self.bev_w),
-                bev_pos=bev_pos,
+                occ_queries,
+                self.occ_h,
+                self.occ_w,
+                grid_length=(self.real_h / self.occ_h,
+                             self.real_w / self.occ_w),
+                occ_pos=occ_pos,
                 img_metas=img_metas,
-                prev_bev=prev_bev,
+                prev_occ=prev_occ,
             )
         else:
             outputs = self.transformer(
                 mlvl_feats,
-                bev_queries,
+                occ_queries,
                 object_query_embeds,
-                self.bev_h,
-                self.bev_w,
-                grid_length=(self.real_h / self.bev_h,
-                             self.real_w / self.bev_w),
-                bev_pos=bev_pos,
+                self.occ_h,
+                self.occ_w,
+                grid_length=(self.real_h / self.occ_h,
+                             self.real_w / self.occ_w),
+                occ_pos=occ_pos,
                 reg_branches=self.reg_branches if self.with_box_refine else None,  # noqa:E501
                 cls_branches=self.cls_branches if self.as_two_stage else None,
                 img_metas=img_metas,
-                prev_bev=prev_bev
+                prev_occ=prev_occ
         )
 
-        bev_embed, hs, init_reference, inter_references = outputs
+        occ_embed, hs, init_reference, inter_references = outputs
         hs = hs.permute(0, 2, 1, 3)
         outputs_classes = []
         outputs_coords = []
@@ -591,7 +591,7 @@ class OccFormerHead_GroupDETR(OccFormerHead):
         outputs_coords = torch.stack(outputs_coords)
 
         outs = {
-            'bev_embed': bev_embed,
+            'occ_embed': occ_embed,
             'all_cls_scores': outputs_classes,
             'all_bbox_preds': outputs_coords,
             'enc_cls_scores': None,

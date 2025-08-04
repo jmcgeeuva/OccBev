@@ -175,7 +175,7 @@ class TemporalSelfAttention(BaseModule):
         """
 
         if value is None:
-            assert self.batch_first
+            assert self.batch_first, self.batch_first
             bs, len_bev, c = query.shape
             value = torch.stack([query, query], 1).reshape(bs*2, len_bev, c)
 
@@ -191,8 +191,8 @@ class TemporalSelfAttention(BaseModule):
             value = value.permute(1, 0, 2)
         bs,  num_query, embed_dims = query.shape
         _, num_value, _ = value.shape
-        assert (spatial_shapes[:, 0] * spatial_shapes[:, 1]).sum() == num_value
-        assert self.num_bev_queue == 2
+        assert (spatial_shapes[:, 0] * spatial_shapes[:, 1]).sum() == num_value, 'test'
+        assert self.num_bev_queue == 2, 'test2'
 
         query = torch.cat([value[:bs], query], -1)
         value = self.value_proj(value)

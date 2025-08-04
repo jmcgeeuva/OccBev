@@ -358,6 +358,7 @@ class LoadMultiViewImageFromFiles_BEVDet(object):
             post_trans.append(post_tran)
             sensor2sensors.append(sensor2lidar)
 
+
         imgs = torch.stack(imgs)
         rots = torch.stack(rots)
         trans = torch.stack(trans)
@@ -434,7 +435,7 @@ class LoadAnnotationsBEVDepth():
             results['points'].rotate(bda_rot)
         
         if self.input_modality['use_camera']:
-            assert len(results['img_inputs']) == 8
+            assert len(results['img_inputs']) == 8, len(results['img_inputs'])
             imgs, rots, trans, intrins, post_rots, post_trans, gt_depths, sensor2sensors = results['img_inputs']
             results['img_inputs'] = (imgs, rots, trans, intrins, post_rots, post_trans, bda_rot, imgs.shape[-2:], gt_depths, sensor2sensors)
         

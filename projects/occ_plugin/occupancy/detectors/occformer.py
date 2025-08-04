@@ -183,7 +183,7 @@ class OccFormer(BEVDepth):
         
         transform = img[1:8] if img is not None else None
         occ_feats = self.occ_head(
-                                   voxel_feats=voxel_feats, 
+                                   voxel_feats=voxel_feats_enc, 
                                    # gt_occ,
                                    points=None, 
                                    img_metas=img_metas, 
@@ -268,7 +268,7 @@ class OccFormer(BEVDepth):
                 img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points=pts, img=img, img_metas=img_metas)
                 if self.num_levels:
                     occ_feats = occ_feats[:self.num_levels]
-                occ = self.pts_bbox_head(occ_feats, img_metas, None, only_bev=True)
+                occ = self.pts_bbox_head(occ_feats, img_metas, None, only_occ=True)
                 prev_occ[t_i] = occ.detach()
         if is_training:
             self.train()
@@ -320,6 +320,7 @@ class OccFormer(BEVDepth):
         ## ERROR MOST LIKELY JERE
         img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points, points_occ=None, img=img, img_metas=img_metas)
         losses = dict()
+        raise ValueError(occ_feats.shape)
         losses_pts = self.forward_pts_train(occ_feats if self.num_levels is None
                                             else occ_feats[:self.num_levels], gt_bboxes_3d,
                                             gt_labels_3d, img_metas,

@@ -128,12 +128,13 @@ class PerceptionTransformerBEVEncoder(BaseModule):
 
         feat_flatten = feat_flatten.permute(0, 2, 1, 3)  # (num_cam, H*W, bs, embed_dims)
 
+        raise ValueError(f'BEFORE ENCODER {bev_h}, {bev_w}')
         bev_embed = self.encoder(bev_queries,
                                  feat_flatten,
                                  feat_flatten,
-                                 bev_h=bev_h,
-                                 bev_w=bev_w,
-                                 bev_pos=bev_pos,
+                                 occ_h=bev_h,
+                                 occ_w=bev_w,
+                                 occ_pos=bev_pos,
                                  spatial_shapes=spatial_shapes,
                                  level_start_index=level_start_index,
                                  prev_bev=None,
