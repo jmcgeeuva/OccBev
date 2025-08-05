@@ -76,7 +76,6 @@ def custom_train_detector(model,
 
     size_all_mb = (param_size + buffer_size) / 1024**2
     print('model size: {:.3f}MB'.format(size_all_mb))
-    return
 
     # put model on gpus
     if distributed:
@@ -207,6 +206,5 @@ def custom_train_detector(model,
         runner.resume(cfg.resume_from)
     elif cfg.load_from:
         runner.load_checkpoint(cfg.load_from)
-    print(runner.model.module.summary())
-    # runner.run(data_loaders, cfg.workflow)
+    runner.run(data_loaders, cfg.workflow)
 

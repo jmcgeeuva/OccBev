@@ -294,9 +294,17 @@ class OccFormer(BEVDepth):
                       #   points_occ=None,
                       ):
         img_metas = OrderedDict(sorted(img_metas[0].items()))
+        raise ValueError(img_metas.keys())
         img_dict = {}
         point_dict = {}
         for ind, t in enumerate(img_metas.keys()):
+            # raise ValueError(img_inputs[0].shape,
+            #                  img_inputs[1].shape,
+            #                  img_inputs[2].shape,
+            #                  img_inputs[3].shape,
+            #                  img_inputs[4].shape,
+            #                  img_inputs[5].shape,
+            #                  img_inputs[6].shape)
             img_dict[t] = (
                             img_inputs[0][:, ind, ...], 
                             img_inputs[1][:, ind, ...], 
@@ -306,7 +314,8 @@ class OccFormer(BEVDepth):
                             img_inputs[5][:, ind, ...], 
                             img_inputs[6][:, ind, ...]
                           )
-            point_dict[t] = points[:, ind, ...]
+            if points is not None:
+                point_dict[t] = points[:, ind, ...]
 
         img = img_dict[0]
         img_dict.pop(0)
@@ -317,10 +326,8 @@ class OccFormer(BEVDepth):
 
         img_metas = [img_metas[0], ]
 
-        ## ERROR MOST LIKELY JERE
         img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points, points_occ=None, img=img, img_metas=img_metas)
         losses = dict()
-        raise ValueError(occ_feats.shape)
         losses_pts = self.forward_pts_train(occ_feats if self.num_levels is None
                                             else occ_feats[:self.num_levels], gt_bboxes_3d,
                                             gt_labels_3d, img_metas,
@@ -336,47 +343,66 @@ class OccFormer(BEVDepth):
 
         return losses
 
-    def forward_test(self, img_metas, img=None, **kwargs):
+    def forward_test(self, img_metas, img_inputs=None, points=None, **kwargs):
         for var, name in [(img_metas, 'img_metas')]:
             if not isinstance(var, list):
                 raise TypeError('{} must be a list, but got {}'.format(
                     name, type(var)))
-        img = [img] if img is None else img
-        new_prev_bev, bbox_results = self.simple_test(img_metas[0], img[0], prev_bev=None, **kwargs)
+        img_inputs = [img_inputs] if img_inputs is None else img_inputs
+        new_prev_bev, bbox_results = self.simple_test(img_metas, img_inputs, points, prev_bev=None, **kwargs)
         return bbox_results
 
-    def simple_test_pts(self, x, img_metas, prev_bev=None, rescale=False):
-        """Test function"""
-        outs = self.pts_bbox_head(x, img_metas, prev_bev=prev_bev)
-
-        bbox_list = self.pts_bbox_head.get_bboxes(
-            outs, img_metas, rescale=rescale)
-        bbox_results = [
-            bbox3d2result(bboxes, scores, labels)
-            for bboxes, scores, labels in bbox_list
-        ]
-        return outs['bev_embed'], bbox_results
-
-    def simple_test(self, img_metas, img=None, prev_bev=None, rescale=False, **kwargs):
+    def simple_test(self, img_metas, img_inputs=None, points=None, prev_bev=None, rescale=False, **kwargs):
         """Test function without augmentaiton."""
         img_metas = OrderedDict(sorted(img_metas[0].items()))
         img_dict = {}
+        point_dict = {}
         for ind, t in enumerate(img_metas.keys()):
-            img_dict[t] = img[:, ind, ...]
+            img_dict[t] = (
+                            img_inputs[0][:, ind, ...], 
+                            img_inputs[1][:, ind, ...], 
+                            img_inputs[2][:, ind, ...], 
+                            img_inputs[3][:, ind, ...], 
+                            img_inputs[4][:, ind, ...], 
+                            img_inputs[5][:, ind, ...], 
+                            img_inputs[6][:, ind, ...]
+                          )
+            if points is not None:
+                point_dict[t] = points[:, ind, ...]
+        
         img = img_dict[0]
         img_dict.pop(0)
 
         prev_img_metas = copy.deepcopy(img_metas)
-        prev_bev = self.obtain_history_bev(img_dict, prev_img_metas)
+        prev_img_metas.pop(0)
+        prev_bev = self.obtain_history_bev(img_dict, prev_img_metas, point_dict)
 
         img_metas = [img_metas[0], ]
-        img_feats = self.extract_feat(img=img, img_metas=img_metas)
+        # img_feats = self.extract_feat(img=img, img_metas=img_metas)
+        # if self.num_levels:
+        #     img_feats = img_feats[:self.num_levels]
+
+        img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points, points_occ=None, img=img, img_metas=img_metas)
         if self.num_levels:
-            img_feats = img_feats[:self.num_levels]
+            occ_feats = occ_feats[:self.num_levels]
+
+        new_prev_bev, bbox_pts = self.simple_test_pts(occ_feats, img_metas, prev_bev)
 
         bbox_list = [dict() for i in range(len(img_metas))]
-        new_prev_bev, bbox_pts = self.simple_test_pts(
-            img_feats, img_metas, prev_bev, rescale=rescale)
         for result_dict, pts_bbox in zip(bbox_list, bbox_pts):
             result_dict['pts_bbox'] = pts_bbox
         return new_prev_bev, bbox_list
+
+    def simple_test_pts(self, occ_feats,
+                          img_metas,
+                          prev_bev=None,
+                          rescale=False): #, x, img_metas, prev_bev=None, rescale=False):
+        """Test function"""
+        outs = self.pts_bbox_head(occ_feats, img_metas, prev_bev)
+
+        bbox_list = self.pts_bbox_head.get_bboxes(outs, img_metas, rescale=rescale)
+        bbox_results = [
+            bbox3d2result(bboxes, scores, labels)
+            for bboxes, scores, labels in bbox_list
+        ]
+        return outs['occ_embed'], bbox_results

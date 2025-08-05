@@ -18,7 +18,7 @@ class DD3DMapper:
         self.task_manager = TaskManager(**tasks)
 
     def __call__(self, results):
-        if results['mono_input_dict'] is None:
+        if 'mono_input_dict' not in results or results['mono_input_dict'] is None:
             return results
         mono_input_dict = []
         for dataset_dict in results['mono_input_dict']:

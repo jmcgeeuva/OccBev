@@ -36,14 +36,55 @@ class NuscOCCDataset(NuScenesDataset):
         self._set_group_flag()
 
     def prepare_test_data(self, index):
+        data_queue = OrderedDict()
         input_dict = self.get_data_info(index)
-
         if input_dict is None:
             return None
-
+        cur_scene_token = input_dict['scene_token']
         self.pre_pipeline(input_dict)
         example = self.pipeline(input_dict)
+        data_queue[0] = example
+
+        # frame_idx_to_idx = self.scene_to_frame_idx_to_idx[cur_scene_token]
+        for frame_idx in self.frames:
+            chosen_idx = index + frame_idx
+            if frame_idx ==0 or chosen_idx <0 or chosen_idx >= len(self.data_infos):
+                continue
+            info = self.data_infos[chosen_idx]
+            input_dict = self.prepare_input_dict(info)
+            if input_dict['scene_token'] == cur_scene_token:
+                # input_dict['ann_info'] = copy.deepcopy(ann_info) # only for pipeline, should never be used 
+                self.pre_pipeline(input_dict)
+                # input_dict['aug_param'] = copy.deepcopy(aug_param)
+                example = self.pipeline(input_dict)
+                data_queue[frame_idx] = example
+
+        data_queue = OrderedDict(sorted(data_queue.items()))
+        example = self.union2one(data_queue)
         return example
+
+        # # raise ValueError(type(data_queue), len(data_queue), data_queue[0].keys())
+        # data_queue = OrderedDict(sorted(data_queue.items()))
+        # ret = defaultdict(list)
+        # for i in range(len(data_queue[0]['img_inputs'])):
+        #     single_aug_data_queue = {}
+        #     for t in data_queue.keys():
+        #         single_example = {}
+        #         try:
+        #             # for each frame get a single example
+        #             for key ,value in data_queue[t].items():
+        #                 single_example[key] = value.data[i]
+        #         except:
+        #             print(key)
+        #             raise
+        #         single_aug_data_queue[t] = single_example
+        #     single_aug_data_queue = OrderedDict(sorted(single_aug_data_queue.items()))
+        #     single_aug_sample = self.union2one(single_aug_data_queue)
+
+        #     for key, value in single_aug_sample.items():
+        #         ret[key].append(value)
+
+        # return ret
 
     def prepare_train_data(self, index):
         input_dict = self.get_data_info(index)
@@ -138,13 +179,14 @@ class NuscOCCDataset(NuScenesDataset):
                                     DC(torch.stack(bda_list), cpu_only=False, stack=True)         # bda
                                  )
         # queue[0]['img_inputs'] = DC(torch.stack(imgs_list), cpu_only=False, stack=True)
-        pts_list = [each['points'].data for each in queue.values()]
-        max_len = max(t.shape[0] for t in pts_list)
+        if 'points' in queue[0] and queue[0]['points'] is not None:
+            pts_list = [each['points'].data for each in queue.values()]
+            max_len = max(t.shape[0] for t in pts_list)
 
-        
-        padded = pad_sequence(pts_list, batch_first=True) 
-        queue[0]['points'] = DC(padded, #torch.stack(pts_list),
-                              cpu_only=False, stack=True)
+            
+            padded = pad_sequence(pts_list, batch_first=True) 
+            queue[0]['points'] = DC(padded, #torch.stack(pts_list),
+                                cpu_only=False, stack=True)
         queue[0]['img_metas'] = DC(metas_map, cpu_only=True)
         queue = queue[0]
         return queue
@@ -276,38 +318,60 @@ class NuscOCCDataset(NuScenesDataset):
             
             return data
 
-    def evaluate(self, results, logger=None, **kawrgs):
-        eval_results = {}
-        
-        ''' evaluate SC '''
-        evaluation_semantic = sum(results['SC_metric'])
-        ious = cm_to_ious(evaluation_semantic)
-        res_table, res_dic = format_SC_results(ious[1:], return_dic=True)
-        for key, val in res_dic.items():
-            eval_results['SC_{}'.format(key)] = val
-        if logger is not None:
-            logger.info('SC Evaluation')
-            logger.info(res_table)
-        
-        ''' evaluate SSC '''
-        evaluation_semantic = sum(results['SSC_metric'])
-        ious = cm_to_ious(evaluation_semantic)
-        res_table, res_dic = format_SSC_results(ious, return_dic=True)
-        for key, val in res_dic.items():
-            eval_results['SSC_{}'.format(key)] = val
-        if logger is not None:
-            logger.info('SSC Evaluation')
-            logger.info(res_table)
-        
-        ''' evaluate SSC_fine '''
-        if 'SSC_metric_fine' in results.keys():
-            evaluation_semantic = sum(results['SSC_metric_fine'])
-            ious = cm_to_ious(evaluation_semantic)
-            res_table, res_dic = format_SSC_results(ious, return_dic=True)
-            for key, val in res_dic.items():
-                eval_results['SSC_fine_{}'.format(key)] = val
-            if logger is not None:
-                logger.info('SSC fine Evaluation')
-                logger.info(res_table)
-            
-        return eval_results
+    def _evaluate_single(self,
+                         result_path,
+                         logger=None,
+                         metric='bbox',
+                         result_name='pts_bbox'):
+        """Evaluation for a single model in nuScenes protocol.
+
+        Args:
+            result_path (str): Path of the result file.
+            logger (logging.Logger | str | None): Logger used for printing
+                related information during evaluation. Default: None.
+            metric (str): Metric name used for evaluation. Default: 'bbox'.
+            result_name (str): Result name in the metric prefix.
+                Default: 'pts_bbox'.
+
+        Returns:
+            dict: Dictionary of evaluation details.
+        """
+        from nuscenes import NuScenes
+        self.nusc = NuScenes(version=self.version, dataroot=self.data_root,
+                             verbose=True)
+
+        output_dir = osp.join(*osp.split(result_path)[:-1])
+
+        eval_set_map = {
+            'v1.0-mini': 'mini_val',
+            'v1.0-trainval': 'val',
+        }
+        self.nusc_eval = NuScenesEval_custom(
+            self.nusc,
+            config=self.eval_detection_configs,
+            result_path=result_path,
+            eval_set=eval_set_map[self.version],
+            output_dir=output_dir,
+            verbose=True,
+            overlap_test=self.overlap_test,
+            data_infos=self.data_infos
+        )
+        self.nusc_eval.main(plot_examples=0, render_curves=False)
+        # record metrics
+        metrics = mmcv.load(osp.join(output_dir, 'metrics_summary.json'))
+        detail = dict()
+        metric_prefix = f'{result_name}_NuScenes'
+        for name in self.CLASSES:
+            for k, v in metrics['label_aps'][name].items():
+                val = float('{:.4f}'.format(v))
+                detail['{}/{}_AP_dist_{}'.format(metric_prefix, name, k)] = val
+            for k, v in metrics['label_tp_errors'][name].items():
+                val = float('{:.4f}'.format(v))
+                detail['{}/{}_{}'.format(metric_prefix, name, k)] = val
+            for k, v in metrics['tp_errors'].items():
+                val = float('{:.4f}'.format(v))
+                detail['{}/{}'.format(metric_prefix,
+                                      self.ErrNameMapping[k])] = val
+        detail['{}/NDS'.format(metric_prefix)] = metrics['nd_score']
+        detail['{}/mAP'.format(metric_prefix)] = metrics['mean_ap']
+        return detail

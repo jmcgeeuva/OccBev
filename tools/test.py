@@ -134,9 +134,9 @@ def main():
     if hasattr(cfg, 'plugin'):
         if cfg.plugin:
             import importlib
-            if hasattr(cfg, 'plugin_dir'):
-                plugin_dir = cfg.plugin_dir
-                _module_dir = os.path.dirname(plugin_dir)
+            if hasattr(cfg, 'mm_plugin_dir'):
+                mm_plugin_dir = cfg.mm_plugin_dir
+                _module_dir = os.path.dirname(mm_plugin_dir)
                 _module_dir = _module_dir.split('/')
                 _module_path = _module_dir[0]
 
@@ -153,6 +153,21 @@ def main():
                     _module_path = _module_path + '.' + m
                 print(_module_path)
                 plg_lib = importlib.import_module(_module_path)
+        
+            if hasattr(cfg, 'occ_plugin_dir'):
+                assert cfg.occ_plugin_dir is not None
+                import importlib
+                occ_plugin_dir = cfg.occ_plugin_dir
+                _module_dir = os.path.dirname(occ_plugin_dir)
+                _module_dir = _module_dir.split('/')
+                _module_path = _module_dir[0]
+
+                for m in _module_dir[1:]:
+                    _module_path = _module_path + '.' + m
+                print(_module_path)
+                plg_lib = importlib.import_module(_module_path)
+
+            from projects.mmdet3d_plugin.bevformer.apis.train import custom_train_model
 
     # set cudnn_benchmark
     if cfg.get('cudnn_benchmark', False):

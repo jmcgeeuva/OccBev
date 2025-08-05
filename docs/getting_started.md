@@ -29,3 +29,7 @@ and we provide another script to train BEVFormer with FP16.
 # Visualization 
 
 see [visual.py](../tools/analysis_tools/visual.py)
+
+```bash
+python ./tools/analysis_tools/visual.py 'test/occformer_cam/Tue_Aug__5_13_22_26_2025/pts_bbox/results_nusc.json' --outdir ./work_dirs/occformer_cam/out
+```
