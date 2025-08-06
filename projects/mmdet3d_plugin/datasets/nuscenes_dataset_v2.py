@@ -143,7 +143,6 @@ class CustomNuScenesDatasetV2(NuScenesDataset):
                               cpu_only=False, stack=True)
         queue[0]['img_metas'] = DC(metas_map, cpu_only=True)
         queue = queue[0]
-        raise ValueError(queue.keys(), queue['img_metas'].data.keys(), queue['img'].data.shape)
         return queue
 
     def prepare_input_dict(self, info):

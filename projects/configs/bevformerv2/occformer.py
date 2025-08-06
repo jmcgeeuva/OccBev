@@ -114,14 +114,14 @@ perc_dim = 128
 _pos_dim_ = 128
 _ffn_dim_ = 512
 _num_levels_ = 4
-# _num_mono_levels_ = 5
+_num_mono_levels_ = 5
 
 model = dict(
     type='OccFormer',
     use_grid_mask=True,
     video_test_mode=False,
     num_levels=_num_levels_,
-    # num_mono_levels=_num_mono_levels_,
+    num_mono_levels=_num_mono_levels_,
     mono_loss_weight=1.0,
     frames=frames,
     img_backbone=dict(
@@ -293,62 +293,62 @@ model = dict(
             loss_weight=2.0),
         loss_bbox=dict(type='SmoothL1Loss', loss_weight=0.75, beta=1.0),
         loss_iou=dict(type='GIoULoss', loss_weight=0.0)),
-    # fcos3d_bbox_head=dict(
-    #     type='NuscenesDD3D',
-    #     num_classes=10,
-    #     in_channels=_dim_,
-    #     strides=[8, 16, 32, 64, 128],
-    #     box3d_on=True,
-    #     feature_locations_offset='none',
-    #     fcos2d_cfg=dict(
-    #         num_cls_convs=4,
-    #         num_box_convs=4,
-    #         norm='SyncBN',
-    #         use_deformable=False,
-    #         use_scale=True,
-    #         box2d_scale_init_factor=1.0),
-    #     fcos2d_loss_cfg=dict(
-    #         focal_loss_alpha=0.25, focal_loss_gamma=2.0, loc_loss_type='giou'),
-    #     fcos3d_cfg=dict(
-    #         num_convs=4,
-    #         norm='SyncBN',
-    #         use_scale=True,
-    #         depth_scale_init_factor=0.3,
-    #         proj_ctr_scale_init_factor=1.0,
-    #         use_per_level_predictors=False,
-    #         class_agnostic=False,
-    #         use_deformable=False,
-    #         mean_depth_per_level=[44.921, 20.252, 11.712, 7.166, 8.548],
-    #         std_depth_per_level=[24.331, 9.833, 6.223, 4.611, 8.275]),
-    #     fcos3d_loss_cfg=dict(
-    #         min_depth=0.1,
-    #         max_depth=80.0,
-    #         box3d_loss_weight=2.0,
-    #         conf3d_loss_weight=1.0,
-    #         conf_3d_temperature=1.0,
-    #         smooth_l1_loss_beta=0.05,
-    #         max_loss_per_group=20,
-    #         predict_allocentric_rot=True,
-    #         scale_depth_by_focal_lengths=True,
-    #         scale_depth_by_focal_lengths_factor=500.0,
-    #         class_agnostic=False,
-    #         predict_distance=False,
-    #         canon_box_sizes=[[2.3524184, 0.5062202, 1.0413622],
-    #                          [0.61416006, 1.7016163, 1.3054738],
-    #                          [2.9139307, 10.725025, 3.2832346],
-    #                          [1.9751819, 4.641267, 1.74352],
-    #                          [2.772134, 6.565072, 3.2474296],
-    #                          [0.7800532, 2.138673, 1.4437162],
-    #                          [0.6667362, 0.7181772, 1.7616143],
-    #                          [0.40246472, 0.4027083, 1.0084083],
-    #                          [3.0059454, 12.8197, 4.1213827],
-    #                          [2.4986045, 6.9310856, 2.8382742]]),
-    #     target_assign_cfg=dict(
-    #         center_sample=True,
-    #         pos_radius=1.5,
-    #         sizes_of_interest=((-1, 64), (64, 128), (128, 256), (256, 512),
-    #                            (512, 100000000.0))),
-    #     nusc_loss_weight=dict(attr_loss_weight=0.2, speed_loss_weight=0.2)),
+    fcos3d_bbox_head=dict(
+        type='NuscenesDD3D',
+        num_classes=10,
+        in_channels=_dim_,
+        strides=[8, 16, 32, 64, 128],
+        box3d_on=True,
+        feature_locations_offset='none',
+        fcos2d_cfg=dict(
+            num_cls_convs=4,
+            num_box_convs=4,
+            norm='SyncBN',
+            use_deformable=False,
+            use_scale=True,
+            box2d_scale_init_factor=1.0),
+        fcos2d_loss_cfg=dict(
+            focal_loss_alpha=0.25, focal_loss_gamma=2.0, loc_loss_type='giou'),
+        fcos3d_cfg=dict(
+            num_convs=4,
+            norm='SyncBN',
+            use_scale=True,
+            depth_scale_init_factor=0.3,
+            proj_ctr_scale_init_factor=1.0,
+            use_per_level_predictors=False,
+            class_agnostic=False,
+            use_deformable=False,
+            mean_depth_per_level=[44.921, 20.252, 11.712, 7.166, 8.548],
+            std_depth_per_level=[24.331, 9.833, 6.223, 4.611, 8.275]),
+        fcos3d_loss_cfg=dict(
+            min_depth=0.1,
+            max_depth=80.0,
+            box3d_loss_weight=2.0,
+            conf3d_loss_weight=1.0,
+            conf_3d_temperature=1.0,
+            smooth_l1_loss_beta=0.05,
+            max_loss_per_group=20,
+            predict_allocentric_rot=True,
+            scale_depth_by_focal_lengths=True,
+            scale_depth_by_focal_lengths_factor=500.0,
+            class_agnostic=False,
+            predict_distance=False,
+            canon_box_sizes=[[2.3524184, 0.5062202, 1.0413622],
+                             [0.61416006, 1.7016163, 1.3054738],
+                             [2.9139307, 10.725025, 3.2832346],
+                             [1.9751819, 4.641267, 1.74352],
+                             [2.772134, 6.565072, 3.2474296],
+                             [0.7800532, 2.138673, 1.4437162],
+                             [0.6667362, 0.7181772, 1.7616143],
+                             [0.40246472, 0.4027083, 1.0084083],
+                             [3.0059454, 12.8197, 4.1213827],
+                             [2.4986045, 6.9310856, 2.8382742]]),
+        target_assign_cfg=dict(
+            center_sample=True,
+            pos_radius=1.5,
+            sizes_of_interest=((-1, 64), (64, 128), (128, 256), (256, 512),
+                               (512, 100000000.0))),
+        nusc_loss_weight=dict(attr_loss_weight=0.2, speed_loss_weight=0.2)),
     train_cfg=dict(
         pts=dict(
             grid_size=[512, 512, 1],
@@ -429,12 +429,12 @@ train_pipeline = [
                 type='CustomCollect3D',
                 keys=['gt_bboxes_3d', 'gt_labels_3d', 'points', 'gt_occ',  'img_inputs',
                       'ego2global_translation', 'ego2global_rotation', 'lidar2ego_translation', 'lidar2ego_rotation',
-                      'timestamp', 'aug_param'] #, 'mono_input_dict', 'mono_ann_idx']
+                      'timestamp', 'aug_param', 'mono_input_dict', 'mono_ann_idx']
             ),
-            # dict(type='DD3DMapper',
-                # is_train=True,
-                # tasks=dict(box2d_on=True, box3d_on=True)
-            # )
+            dict(type='DD3DMapper',
+                is_train=True,
+                tasks=dict(box2d_on=True, box3d_on=True)
+            )
 ]
 
 test_pipeline = [
@@ -491,12 +491,12 @@ train_config = dict(
         pc_range=point_cloud_range,
         box_type_3d='LiDAR',
         frames=frames,
-        # mono_cfg= dict(
-        #     name='nusc_mini_train',
-        #     data_root='../data/nuscenes/',
-        #     min_num_lidar_points=3,
-        #     min_box_visibility=0.2
-        # )
+        mono_cfg= dict(
+            name='nusc_mini_train',
+            data_root='../data/nuscenes/',
+            min_num_lidar_points=3,
+            min_box_visibility=0.2
+        )
     )
 
 data = dict(

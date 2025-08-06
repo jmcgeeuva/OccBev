@@ -254,10 +254,10 @@ class NuscOCCDataset(NuScenesDataset):
         
         if self.modality['use_lidar']:
             # FIXME alter lidar path
-            input_dict['pts_filename'] = input_dict['pts_filename'].replace('./data/nuscenes/', self.data_root)
-            for sw in input_dict['sweeps']:
-                sw['data_path'] = sw['data_path'].replace('./data/nuscenes/', self.data_root)
-
+            # input_dict['pts_filename'] = input_dict['pts_filename'].replace('./data/nuscenes/', self.data_root)
+            # for sw in input_dict['sweeps']:
+            #     sw['data_path'] = sw['data_path'].replace('./data/nuscenes/', self.data_root)
+            pass
         return input_dict
 
     def filter_crowd_annotations(self, data_dict):

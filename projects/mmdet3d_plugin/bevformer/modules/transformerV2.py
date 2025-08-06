@@ -64,6 +64,7 @@ class PerceptionTransformerBEVEncoder(BaseModule):
                  **kwargs):
         super(PerceptionTransformerBEVEncoder, self).__init__(**kwargs)
         self.encoder = build_transformer_layer_sequence(encoder)
+        self.occ = False
         self.embed_dims = embed_dims
         self.num_feature_levels = num_feature_levels
         self.num_cams = num_cams
@@ -128,18 +129,30 @@ class PerceptionTransformerBEVEncoder(BaseModule):
 
         feat_flatten = feat_flatten.permute(0, 2, 1, 3)  # (num_cam, H*W, bs, embed_dims)
 
-        raise ValueError(f'BEFORE ENCODER {bev_h}, {bev_w}')
-        bev_embed = self.encoder(bev_queries,
-                                 feat_flatten,
-                                 feat_flatten,
-                                 occ_h=bev_h,
-                                 occ_w=bev_w,
-                                 occ_pos=bev_pos,
-                                 spatial_shapes=spatial_shapes,
-                                 level_start_index=level_start_index,
-                                 prev_bev=None,
-                                 shift=bev_queries.new_tensor([0, 0]).unsqueeze(0),
-                                 **kwargs)
+        if self.occ == True:
+            bev_embed = self.encoder(bev_queries,
+                                    feat_flatten,
+                                    feat_flatten,
+                                    occ_h=bev_h,
+                                    occ_w=bev_w,
+                                    occ_pos=bev_pos,
+                                    spatial_shapes=spatial_shapes,
+                                    level_start_index=level_start_index,
+                                    prev_bev=None,
+                                    shift=bev_queries.new_tensor([0, 0]).unsqueeze(0),
+                                    **kwargs)
+        else:
+            bev_embed = self.encoder(bev_queries,
+                                    feat_flatten,
+                                    feat_flatten,
+                                    bev_h=bev_h,
+                                    bev_w=bev_w,
+                                    bev_pos=bev_pos,
+                                    spatial_shapes=spatial_shapes,
+                                    level_start_index=level_start_index,
+                                    prev_bev=None,
+                                    shift=bev_queries.new_tensor([0, 0]).unsqueeze(0),
+                                    **kwargs)
         # rotate current bev to final aligned
         prev_bev = bev_embed
         if 'aug_param' in kwargs['img_metas'][0] and 'GlobalRotScaleTransImage_param' in kwargs['img_metas'][0][

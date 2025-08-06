@@ -147,7 +147,7 @@ class OccFormer(BEVDepth):
         pts_feats = pts_enc_feats['pts_feats']
         return pts_enc_feats['x'], pts_feats
 
-    def extract_feat(self, points, img, img_metas, points_occ=None):
+    def extract_feat(self, points, img, img_metas, gt_occ=None, points_occ=None, is_training=False):
         """Extract features from images and points."""
         img_voxel_feats = None
         pts_voxel_feats, pts_feats = None, None
@@ -191,9 +191,22 @@ class OccFormer(BEVDepth):
                                    pts_feats=pts_feats, 
                                    transform=transform
                                  )
+        
+        if is_training:
+            losses = self.occ_head.loss(
+                output_voxels=occ_feats['output_voxels'],
+                output_voxels_fine=occ_feats['output_voxels_fine'],
+                output_coords_fine=occ_feats['output_coords_fine'],
+                target_voxels=gt_occ,
+                target_points=points_occ,
+                img_metas=img_metas,
+                visible_mask=None,
+            )
+        else:
+            losses = None
 
         # Uses output_voxels for transformers but output_voxels_fine and output_coords_fine can be used for loss calc
-        return img_feats, occ_feats['output_voxels'], occ_feats['output_voxels_fine'], occ_feats['output_coords_fine']
+        return img_feats, occ_feats['output_voxels'], occ_feats['output_voxels_fine'], occ_feats['output_coords_fine'], losses
 
     def forward_pts_train(self,
                           pts_feats,
@@ -206,7 +219,7 @@ class OccFormer(BEVDepth):
             pts_feats, img_metas, prev_bev)
         loss_inputs = [gt_bboxes_3d, gt_labels_3d, outs]
         losses = self.pts_bbox_head.loss(*loss_inputs, img_metas=img_metas)
-        return losses
+        return losses, outs
 
     def forward_mono_train(self, img_feats, mono_input_dict):
         """
@@ -265,7 +278,7 @@ class OccFormer(BEVDepth):
                 img = img_dict[t_i]
                 pts = point_dict[t_p]
                 img_metas = [img_metas_dict[t_i], ]
-                img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points=pts, img=img, img_metas=img_metas)
+                img_feats, occ_feats, occ_voxels_fine, occ_coords, _ = self.extract_feat(points=pts, img=img, img_metas=img_metas, is_training=False)
                 if self.num_levels:
                     occ_feats = occ_feats[:self.num_levels]
                 occ = self.pts_bbox_head(occ_feats, img_metas, None, only_occ=True)
@@ -288,23 +301,14 @@ class OccFormer(BEVDepth):
                       lidar2ego_rotation=None,
                       timestamp=None,
                       aug_param=None,
-                      mono_input_dict=None,
-                      mono_ann_idx=None
+                      **mono_input_dict
                       #   visible_mask=None,
                       #   points_occ=None,
                       ):
         img_metas = OrderedDict(sorted(img_metas[0].items()))
-        raise ValueError(img_metas.keys())
         img_dict = {}
         point_dict = {}
         for ind, t in enumerate(img_metas.keys()):
-            # raise ValueError(img_inputs[0].shape,
-            #                  img_inputs[1].shape,
-            #                  img_inputs[2].shape,
-            #                  img_inputs[3].shape,
-            #                  img_inputs[4].shape,
-            #                  img_inputs[5].shape,
-            #                  img_inputs[6].shape)
             img_dict[t] = (
                             img_inputs[0][:, ind, ...], 
                             img_inputs[1][:, ind, ...], 
@@ -319,6 +323,11 @@ class OccFormer(BEVDepth):
 
         img = img_dict[0]
         img_dict.pop(0)
+        if point_dict != {}:
+            points = point_dict[0]
+            point_dict.pop(0)
+        else:
+            raise ValueError(f'points {type(points)}')
 
         prev_img_metas = copy.deepcopy(img_metas)
         prev_img_metas.pop(0)
@@ -326,20 +335,25 @@ class OccFormer(BEVDepth):
 
         img_metas = [img_metas[0], ]
 
-        img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points, points_occ=None, img=img, img_metas=img_metas)
         losses = dict()
-        losses_pts = self.forward_pts_train(occ_feats if self.num_levels is None
-                                            else occ_feats[:self.num_levels], gt_bboxes_3d,
+        img_feats, occ_feats, occ_voxels_fine, occ_coords, loss_occ = self.extract_feat(points=points, points_occ=None, gt_occ=gt_occ, img=img, img_metas=img_metas, is_training=True)
+        losses.update(loss_occ)
+
+        if self.num_levels is None:
+            occ_feats = occ_feats[:self.num_levels]
+
+        losses_pts, outs = self.forward_pts_train(occ_feats, gt_bboxes_3d,
                                             gt_labels_3d, img_metas,
                                             gt_bboxes_ignore, prev_bev)
         losses.update(losses_pts)
 
-        # if self.fcos3d_bbox_head:
-        #     losses_mono = self.forward_mono_train(img_feats=img_feats if self.num_mono_levels is None
-        #     else img_feats[:self.num_mono_levels],
-        #                                           mono_input_dict=mono_input_dict)
-        #     for k, v in losses_mono.items():
-        #         losses[f'{k}_mono'] = v * self.mono_loss_weight
+        if self.fcos3d_bbox_head:
+            feat = occ_feats
+            if self.num_mono_levels is not None:
+                feat = occ_feats[:self.num_mono_levels]
+            losses_mono = self.forward_mono_train(img_feats=feat, mono_input_dict=mono_input_dict)
+            for k, v in losses_mono.items():
+                losses[f'{k}_mono'] = v * self.mono_loss_weight
 
         return losses
 
@@ -372,17 +386,16 @@ class OccFormer(BEVDepth):
         
         img = img_dict[0]
         img_dict.pop(0)
+        points = point_dict[0]
+        point_dict.pop(0)
 
         prev_img_metas = copy.deepcopy(img_metas)
         prev_img_metas.pop(0)
         prev_bev = self.obtain_history_bev(img_dict, prev_img_metas, point_dict)
 
         img_metas = [img_metas[0], ]
-        # img_feats = self.extract_feat(img=img, img_metas=img_metas)
-        # if self.num_levels:
-        #     img_feats = img_feats[:self.num_levels]
 
-        img_feats, occ_feats, occ_voxels_fine, occ_coords = self.extract_feat(points, points_occ=None, img=img, img_metas=img_metas)
+        img_feats, occ_feats, occ_voxels_fine, occ_coords, _ = self.extract_feat(points, points_occ=None, img=img, img_metas=img_metas, is_training=False)
         if self.num_levels:
             occ_feats = occ_feats[:self.num_levels]
 

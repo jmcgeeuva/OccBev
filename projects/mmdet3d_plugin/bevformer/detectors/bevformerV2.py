@@ -113,6 +113,7 @@ class BEVFormerV2(MVXTwoStageDetector):
                           prev_bev=None):
         outs = self.pts_bbox_head(
             pts_feats, img_metas, prev_bev)
+        # raise ValueError(outs['bev_embed'].shape)
         loss_inputs = [gt_bboxes_3d, gt_labels_3d, outs]
         losses = self.pts_bbox_head.loss(*loss_inputs, img_metas=img_metas)
         return losses
@@ -195,7 +196,6 @@ class BEVFormerV2(MVXTwoStageDetector):
         img_metas = OrderedDict(sorted(img_metas[0].items()))
         img_dict = {}
         for ind, t in enumerate(img_metas.keys()):
-            raise ValueError(points.shape)
             img_dict[t] = img[:, ind, ...]
 
         img = img_dict[0]

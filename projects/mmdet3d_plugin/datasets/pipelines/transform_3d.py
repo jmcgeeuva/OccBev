@@ -31,15 +31,20 @@ class PadMultiViewImage(object):
             padded_img = [mmcv.impad(img, shape=self.size, pad_val=self.pad_val) for img in results['img_inputs']]
         elif self.size_divisor is not None:
             padded_img = []
-            for img in results['img_inputs'][0]:
-                img = img.permute(1, 2, 0)
-                img = torch.from_numpy(mmcv.impad_to_multiple(img.numpy(), self.size_divisor, pad_val=self.pad_val))
-                img = img.permute(2, 0, 1)
-                padded_img.append(img)
-            # padded_img = [torch.from_numpy(mmcv.impad_to_multiple(img.numpy(), self.size_divisor, pad_val=self.pad_val)) for img in results['img_inputs'][0]]
+            if type(results['img_inputs'][0]) == torch.Tensor:
+                for img in results['img_inputs'][0]:
+                    img = img.permute(1, 2, 0)
+                    img = torch.from_numpy(mmcv.impad_to_multiple(img.numpy(), self.size_divisor, pad_val=self.pad_val))
+                    img = img.permute(2, 0, 1)
+                    padded_img.append(img)
+                results['img_inputs'] = (torch.stack(padded_img), results['img_inputs'][1], results['img_inputs'][2], results['img_inputs'][3], results['img_inputs'][4], results['img_inputs'][5], results['img_inputs'][6], results['img_inputs'][7])
+            else:
+                # img = mmcv.impad_to_multiple(img, self.size_divisor, pad_val=self.pad_val)
+                padded_img = [mmcv.impad_to_multiple(img, self.size_divisor, pad_val=self.pad_val) for img in results['img_inputs']]
+                results['img'] = padded_img
 
-        results['ori_shape'] = [img.shape for img in results['img_inputs'][0]]
-        results['img_inputs'] = (torch.stack(padded_img), results['img_inputs'][1], results['img_inputs'][2], results['img_inputs'][3], results['img_inputs'][4], results['img_inputs'][5], results['img_inputs'][6], results['img_inputs'][7])
+                results['ori_shape'] = [img.shape for img in results['img']]
+        
         results['img_shape'] = [img.shape for img in padded_img]
         results['pad_shape'] = [img.shape for img in padded_img]
         results['pad_fixed_size'] = self.size
